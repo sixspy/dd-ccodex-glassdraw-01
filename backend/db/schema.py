@@ -125,6 +125,28 @@ CREATE TABLE IF NOT EXISTS shadow_holds (
     created_at TEXT NOT NULL,
     FOREIGN KEY (lot_id) REFERENCES ship_lots(id)
 );
+
+-- 编年审计：拉管机次开次留痕。与 furnace_runs 开次写入同一事务落库，
+-- 门槛未过则整段不写（正式机次行与本留痕同时为零）。
+CREATE TABLE IF NOT EXISTS open_chronicle (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trace_code TEXT NOT NULL,
+    run_id INTEGER,
+    furnace_lane TEXT NOT NULL,
+    operator_id INTEGER,
+    operator_name TEXT,
+    temperature_celsius REAL,
+    target_celsius REAL,
+    threshold_celsius REAL NOT NULL,
+    verdict TEXT NOT NULL DEFAULT 'opened',
+    reason TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (run_id) REFERENCES furnace_runs(id),
+    FOREIGN KEY (operator_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_open_chronicle_code
+    ON open_chronicle(trace_code, verdict);
 """
 
 TABLE_NAMES = [
@@ -138,4 +160,5 @@ TABLE_NAMES = [
     "maint_plates",
     "mutex_events",
     "shadow_holds",
+    "open_chronicle",
 ]

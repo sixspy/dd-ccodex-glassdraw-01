@@ -24,9 +24,11 @@ def _hash_password(raw: str) -> str:
 
 def get_connection() -> sqlite3.Connection:
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # 并发开次/抢锁时让写锁等待而不是立刻 database is locked
+    conn.execute("PRAGMA busy_timeout = 5000")
     return conn
 
 

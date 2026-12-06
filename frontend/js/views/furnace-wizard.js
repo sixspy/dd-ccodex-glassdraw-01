@@ -47,18 +47,27 @@
       }
 
       async function submitRun() {
+        error.value = "";
+        message.value = "";
         const ok = await validateStep();
         if (!ok) return;
         try {
           const res = await GlassApi.furnace.createRun({
             furnace_lane: form.value.furnace_lane,
             target_celsius: form.value.target_celsius,
+            actual_peak_celsius: form.value.actual_peak_celsius,
             draw_speed_mm_min: form.value.draw_speed_mm_min,
             notes: form.value.notes,
           });
-          message.value = "已开立机次：" + (res.run && res.run.run_code);
-          await loadRuns();
-          step.value = 1;
+          // 单写路径：只有服务端同事务落库并返回机次号，才画「已开立」成功态；
+          // 冷炉未达线时服务端 400，走 catch 显示错误，按钮绝不变成功。
+          if (res && res.ok !== false && res.run && res.run.run_code) {
+            message.value = "已开立机次：" + res.run.run_code;
+            await loadRuns();
+            step.value = 1;
+          } else {
+            error.value = (res && res.detail) || "开次未被炉温机次服务确认";
+          }
         } catch (e) {
           error.value = e.message;
         }
@@ -118,13 +127,24 @@
           ];
         }
         return [
-          h("p", {}, "请核对下列参数后提交开次。"),
+          h("p", {}, "请录入炉线实测温度并核对下列参数后提交开次。实测温度未达线（低于 1180℃）将禁止开拉管机次。"),
+          h("label", {}, "实测炉温（℃，达线门槛 1180）"),
+          h("input", {
+            type: "number",
+            step: "0.1",
+            "data-testid": "actual-peak-input",
+            value: form.value.actual_peak_celsius,
+            onInput: function (e) {
+              form.value.actual_peak_celsius = Number(e.target.value);
+            },
+          }),
           h(
             "table",
             { class: "data" },
             h("tbody", {}, [
               row("炉线", form.value.furnace_lane),
               row("目标炉温", form.value.target_celsius + " ℃"),
+              row("实测炉温", form.value.actual_peak_celsius + " ℃"),
               row("拉速", form.value.draw_speed_mm_min + " mm/min"),
               row("备注", form.value.notes || "—"),
             ])

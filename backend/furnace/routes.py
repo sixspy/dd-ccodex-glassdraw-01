@@ -17,7 +17,9 @@ class WizardStepBody(BaseModel):
 
 class CreateRunBody(BaseModel):
     furnace_lane: str
-    target_celsius: float
+    target_celsius: float = 0.0
+    actual_peak_celsius: float | None = None
+    run_code: str | None = None
     draw_speed_mm_min: float = 12.0
     notes: str = ""
 
@@ -54,8 +56,14 @@ def wizard_validate(body: WizardStepBody, authorization: str | None = Header(def
 @router.post("/runs")
 def create_run(body: CreateRunBody, authorization: str | None = Header(default=None)) -> dict:
     session = _require_session(authorization)
-    result = furnace_svc.create_run_draft(body.model_dump(), session["user_id"])
+    result = furnace_svc.create_run_draft(
+        body.model_dump(),
+        session["user_id"],
+        session.get("display_name") or session.get("username"),
+    )
     if not result.get("ok"):
+        if result.get("code") == "run_code_conflict":
+            raise HTTPException(status_code=409, detail=result.get("reason"))
         raise HTTPException(status_code=400, detail=result.get("reason") or result.get("cuts"))
     return result
 
